@@ -18,7 +18,11 @@ RUN chmod +x /entrypoint.sh
 ENV TUTOR_BACKEND=llamacpp \
     MODEL_PATH=/srv/tutor/models/model.gguf \
     LLAMA_URL=http://127.0.0.1:8081 \
-    LLAMA_THREADS=4
+    LLAMA_THREADS=4 \
+    # модель дообучена без few-shot (train/build_dataset.py): короткий промпт быстрее
+    FEWSHOT_K=0 \
+    # с запасом, чтобы длинный казахский JSON не обрезался
+    MAX_NEW_TOKENS=384
 
 EXPOSE 8000
 ENTRYPOINT ["/entrypoint.sh"]
