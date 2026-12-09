@@ -110,6 +110,16 @@ def quick_eval(model, tok, examples, n=24):
     print("пример ответа:", raw[:400])
 
 
+def make_targs(cls, **kw):
+    """TrainingArguments без полей, которых нет в установленной версии transformers."""
+    import dataclasses
+    known = {f.name for f in dataclasses.fields(cls)}
+    dropped = sorted(set(kw) - known)
+    if dropped:
+        print("TrainingArguments: пропущены неизвестные поля", dropped)
+    return cls(**{k: v for k, v in kw.items() if k in known})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/kaggle/working/run")
@@ -147,7 +157,8 @@ def main():
     train_ds = SFTData(train_ex, tok, args.max_len)
     eval_ds = SFTData(eval_ex, tok, args.max_len)
 
-    targs = TrainingArguments(
+    targs = make_targs(
+        TrainingArguments,
         output_dir=str(out / "ckpt"),
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch,
@@ -155,14 +166,13 @@ def main():
         gradient_accumulation_steps=args.accum,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
+        warmup_steps=0.03,  # в transformers 5 float < 1 = доля шагов
         weight_decay=0.0,
         logging_steps=10,
         eval_strategy="epoch",
         save_strategy="no",
         gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        group_by_length=True,
         report_to="none",
         seed=args.seed,
         dataloader_num_workers=2,
@@ -178,11 +188,14 @@ def main():
 
     model.save_pretrained(out / "adapter")
     model.config.use_cache = True
-    quick_eval(model, tok, eval_ex)
+    try:
+        quick_eval(model, tok, eval_ex)
+    except Exception as e:  # оценка не должна ронять сборку модели
+        print("quick eval упал:", repr(e))
 
     merged = model.merge_and_unload()
     merged = merged.to(torch.bfloat16)  # как в исходном чекпойнте
-    merged.save_pretrained(out / "merged", safe_serialization=True)
+    merged.save_pretrained(out / "merged")
     tok.save_pretrained(out / "merged")
     try:
         from transformers import AutoProcessor
