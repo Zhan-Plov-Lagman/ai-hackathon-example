@@ -80,7 +80,8 @@ def analyze(task: str, correct: str, student: str) -> str:
         if f < 1.2:
             notes.append(f"ответ ученика немного {'больше' if big else 'меньше'} верного")
         else:
-            times = f"в {f:.1f} раза".replace(".", ",") if f < 10 else _times(round(f))
+            f1 = round(f, 1)
+            times = _times(round(f)) if f >= 10 or f1 == int(f1) else f"в {f1:.1f} раза".replace(".", ",")
             notes.append(f"ответ ученика примерно {times} {'больше' if big else 'меньше'} верного")
 
     task_nums = set(_numbers_in(task))

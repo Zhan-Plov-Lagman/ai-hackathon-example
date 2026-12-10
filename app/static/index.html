@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Tutor — офлайн-репетитор</title>
+<style>
+  /* офлайн: никаких CDN и внешних шрифтов — страница работает без сети */
+  :root {
+    --bg: #0c0c0d;
+    --panel: #141416;
+    --line: #232327;
+    --text: #ececec;
+    --muted: #8b8b92;
+    --accent: #e9b949;        /* один материальный цвет — «мел на доске» */
+    --accent-ink: #1a1405;
+    --ok: #7fc99a;
+    --bad: #e07a6a;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 40px 32px 64px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 36px; }
+  .brand { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+  .brand span { color: var(--accent); }
+  .meta { color: var(--muted); font-size: 13px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .meta b { color: var(--text); font-weight: 500; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; }
+
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
+  .chip { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s; }
+  .chip:hover, .chip:focus-visible { color: var(--text); border-color: #3a3a40; outline: none; }
+  .chip.active { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-bottom: 16px; }
+  .field { margin-bottom: 16px; }
+  select, input, textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; outline: none; transition: border-color .15s; }
+  select:focus, input:focus, textarea:focus { border-color: #4a4a52; }
+  textarea { min-height: 112px; resize: vertical; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; color: var(--muted); cursor: pointer; font-weight: 500; }
+  .seg button.on { background: #26262b; color: var(--text); }
+
+  .go { width: 100%; margin-top: 6px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 12px; padding: 14px; font-weight: 650; font-size: 16px; cursor: pointer; transition: transform .12s, opacity .15s; }
+  .go:hover { transform: translateY(-1px); }
+  .go:disabled { opacity: .55; cursor: default; transform: none; }
+
+  /* результат */
+  .out { background: var(--panel); border-radius: 18px; padding: 28px; min-height: 520px; position: relative; }
+  .empty { color: var(--muted); display: grid; place-items: center; min-height: 460px; text-align: center; }
+  .empty p { max-width: 340px; margin: 0; }
+  .calc { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #1b1a16; margin-bottom: 26px; font-size: 14px; }
+  .calc .tag { flex: none; font: 600 11px/1.9 var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .block { margin-bottom: 26px; }
+  .diag { font-size: 19px; line-height: 1.45; font-weight: 500; }
+  ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 10px 0; }
+  ol.steps li::before { content: counter(s); font: 600 13px/22px var(--mono); color: var(--accent-ink); background: var(--accent); width: 22px; height: 22px; border-radius: 50%; text-align: center; margin-top: 1px; }
+  ol.steps li.hidden { display: none; }
+  .more { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; color: var(--text); cursor: pointer; margin-top: 4px; }
+  .more:hover { border-color: #3a3a40; }
+  .check { border-left: 2px solid var(--accent); padding-left: 14px; font-size: 16px; }
+  .foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; }
+  .badge { font: 500 12px/1 var(--mono); padding: 7px 10px; border-radius: 8px; background: #1c1c20; color: var(--muted); }
+  .badge.ok { color: var(--ok); }
+  .badge.bad { color: var(--bad); }
+  .err { color: var(--bad); }
+
+  .thinking { display: grid; place-items: center; min-height: 460px; color: var(--muted); text-align: center; }
+  .dots { display: inline-flex; gap: 6px; margin-bottom: 14px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: blink 1s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+  .timer { font: 500 28px/1 var(--mono); color: var(--text); }
+  @keyframes blink { 0%, 100% { opacity: .2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+
+  .rise { animation: rise .45s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .rise, .dots i { animation: none; } .go:hover { transform: none; } }
+
+  @media (max-width: 900px) {
+    .wrap { padding: 24px 18px 48px; }
+    .grid { grid-template-columns: 1fr; }
+    .out { padding: 22px; min-height: 0; }
+    .empty, .thinking { min-height: 220px; }
+    .diag { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">AI <span>Tutor</span></div>
+    <div class="meta">
+      <span>модель <b>Qwen3.5-0.8B + LoRA</b></span>
+      <span>работает <b>офлайн на CPU</b></span>
+      <span>языки <b>ru · kk</b></span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section>
+      <p class="label">Примеры</p>
+      <div class="examples" id="examples"></div>
+
+      <div class="row">
+        <div>
+          <p class="label">Предмет</p>
+          <select id="subject">
+            <option value="math">Математика</option>
+            <option value="physics">Физика</option>
+            <option value="chemistry">Химия</option>
+            <option value="informatics">Информатика</option>
+          </select>
+        </div>
+        <div>
+          <p class="label">Язык</p>
+          <div class="seg" id="lang">
+            <button type="button" data-v="ru" class="on">RU</button>
+            <button type="button" data-v="kk">KK</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <p class="label">Задача</p>
+        <textarea id="task" placeholder="Условие задачи"></textarea>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <p class="label">Верный ответ</p>
+          <input id="correct" placeholder="видит только репетитор">
+        </div>
+        <div class="field">
+          <p class="label">Ответ ученика</p>
+          <input id="student">
+        </div>
+      </div>
+      <button class="go" id="go">Разобрать ответ</button>
+    </section>
+
+    <section class="out" id="out" aria-live="polite">
+      <div class="empty"><p>Выберите пример или впишите свою задачу. Репетитор найдёт ошибку и подскажет путь, но не назовёт верный ответ.</p></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const EXAMPLES = [
+  { t: "15% от 240", subject: "math", language: "ru", task: "Найдите 15% от 240.", correct_answer: "36", student_answer: "3600" },
+  { t: "Производная", subject: "math", language: "ru", task: "Найдите f′(2), если f(x) = (5x − 1)^2.", correct_answer: "90", student_answer: "18" },
+  { t: "КПД машины", subject: "physics", language: "ru", task: "Температура нагревателя идеальной тепловой машины 800 °C, холодильника — 70 °C. Найдите КПД машины. Ответ в процентах, округлите до десятых.", correct_answer: "68", student_answer: "91,2" },
+  { t: "Молекулы воды", subject: "chemistry", language: "ru", task: "Сколько молекул (формульных единиц) содержится в 250 г воды (H₂O)? Ответ запишите в виде числа ·10²³, округлите множитель до сотых (N_A = 6,02·10²³ моль⁻¹).", correct_answer: "83,61", student_answer: "0,43" },
+  { t: "Таблица истинности", subject: "informatics", language: "ru", task: "Сколько строк таблицы истинности выражения (A → B) → C содержат значение «истина» (переменных три)?", correct_answer: "5", student_answer: "1" },
+  { t: "Ықтималдық · kk", subject: "math", language: "kk", task: "Бір сынақтағы сәттілік ықтималдығы 1/2. 6 тәуелсіз сынақта дәл 3 рет сәттілік болу ықтималдығын табыңыз. Жауабын мыңдыққа дейін дөңгелектеңіз.", correct_answer: "0,312", student_answer: "0,016" },
+  { t: "Линза · kk", subject: "physics", language: "kk", task: "Зат фокус аралығы 15 см жинағыш линзадан 58 см қашықтықта тұр. Кескін линзадан қандай қашықтықта пайда болады? Жауабын см-мен, ондыққа дейін дөңгелектеңіз.", correct_answer: "20,2", student_answer: "11,9" },
+  { t: "Реакция · kk", subject: "chemistry", language: "kk", task: "CH₄ + 2O₂ → CO₂ + 2H₂O реакциясы үшін 4 г CH₄ және 64 г O₂ алынды. Көмірқышқыл газының (CO₂) қандай массасы түзіледі? Жауабын граммен, ондыққа дейін дөңгелектеңіз.", correct_answer: "11", student_answer: "44" },
+];
+
+const $ = (id) => document.getElementById(id);
+const out = $("out");
+let lang = "ru";
+
+function setLang(v) {
+  lang = v;
+  document.querySelectorAll("#lang button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+}
+document.querySelectorAll("#lang button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.v)));
+
+EXAMPLES.forEach((ex, i) => {
+  const c = document.createElement("button");
+  c.className = "chip";
+  c.textContent = ex.t;
+  c.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
+    c.classList.add("active");
+    $("subject").value = ex.subject;
+    setLang(ex.language);
+    $("task").value = ex.task;
+    $("correct").value = ex.correct_answer;
+    $("student").value = ex.student_answer;
+  });
+  $("examples").appendChild(c);
+});
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const T = {
+  ru: { calc: "калькулятор", diag: "Диагноз", steps: "Подсказки", more: "Ещё подсказка", check: "Проверь себя" },
+  kk: { calc: "калькулятор", diag: "Диагноз", steps: "Кеңестер", more: "Тағы бір кеңес", check: "Өзіңді тексер" },
+};
+
+async function run() {
+  const body = {
+    subject: $("subject").value, language: lang,
+    task: $("task").value.trim(), correct_answer: $("correct").value.trim(), student_answer: $("student").value.trim(),
+  };
+  if (!body.task || !body.correct_answer || !body.student_answer) {
+    out.innerHTML = '<div class="empty"><p class="err">Заполните задачу, верный ответ и ответ ученика.</p></div>';
+    return;
+  }
+  $("go").disabled = true;
+  const t0 = performance.now();
+  out.innerHTML = '<div class="thinking"><div><div class="dots"><i></i><i></i><i></i></div><div class="timer" id="tm">0.0 с</div><p>репетитор думает на CPU, без интернета</p></div></div>';
+  const tick = setInterval(() => { const el = $("tm"); if (el) el.textContent = ((performance.now() - t0) / 1000).toFixed(1) + " с"; }, 100);
+  try {
+    const r = await fetch("/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    render(await r.json(), body.language);
+  } catch (e) {
+    out.innerHTML = '<div class="empty"><p class="err">Сервис не ответил: ' + esc(e.message) + "</p></div>";
+  } finally {
+    clearInterval(tick);
+    $("go").disabled = false;
+  }
+}
+
+function render(d, lg) {
+  const a = d.answer, t = T[lg] || T.ru;
+  if (!a.diagnosis && !a.hint_steps.length) {
+    out.innerHTML = '<div class="empty"><p class="err">Модель вернула пустой ответ — попробуйте ещё раз.</p></div>';
+    return;
+  }
+  const steps = a.hint_steps.map((s, i) => `<li class="${i ? "hidden" : "rise"}">${esc(s)}</li>`).join("");
+  out.innerHTML = `
+    ${d.analysis ? `<div class="calc rise"><span class="tag">${t.calc}</span><span>${esc(d.analysis)}</span></div>` : ""}
+    <div class="block rise"><p class="label">${t.diag}</p><div class="diag">${esc(a.diagnosis)}</div></div>
+    <div class="block rise"><p class="label">${t.steps}</p><ol class="steps" id="steps">${steps}</ol>
+      ${a.hint_steps.length > 1 ? `<button class="more" id="more">${t.more}</button>` : ""}</div>
+    <div class="block rise"><p class="label">${t.check}</p><div class="check">${esc(a.check_question)}</div></div>
+    <div class="foot">
+      <span class="badge">${d.latency_s.toFixed(2)} с</span>
+      <span class="badge ${d.leak ? "bad" : "ok"}">${d.leak ? "ответ раскрыт" : "верный ответ не раскрыт ✓"}</span>
+      <span class="badge">${a.hint_steps.length} шага</span>
+    </div>`;
+  const more = $("more");
+  if (more) more.addEventListener("click", () => {
+    const next = out.querySelector("#steps li.hidden");
+    if (next) { next.classList.remove("hidden"); next.classList.add("rise"); }
+    if (!out.querySelector("#steps li.hidden")) more.remove();
+  });
+}
+
+$("go").addEventListener("click", run);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
+</script>
+</body>
+</html>
