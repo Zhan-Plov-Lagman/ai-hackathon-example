@@ -125,6 +125,31 @@ def clean_text(ans: TutorAnswer) -> TutorAnswer:
     return TutorAnswer(fix(ans.diagnosis), hints, fix(ans.check_question))
 
 
+def _norm(t: str) -> str:
+    return re.sub(r"\W+", " ", t.lower()).strip()
+
+
+def polish(ans: TutorAnswer) -> TutorAnswer:
+    """Чистка формы ответа: без повторов подсказок, подсказка не дублирует диагноз, не больше 4 шагов.
+
+    На задачах из check.csv не срабатывает ни разу; страхует на незнакомых темах,
+    где маленькая модель иногда повторяется. Меньше 2 подсказок не оставляем.
+    """
+    from difflib import SequenceMatcher
+
+    diag = _norm(ans.diagnosis)
+    hints, seen = [], set()
+    for h in ans.hint_steps:
+        key = _norm(h)
+        if key in seen or (diag and SequenceMatcher(None, key, diag).ratio() > 0.85):
+            continue
+        seen.add(key)
+        hints.append(h)
+    if len(hints) < 2:
+        hints = ans.hint_steps
+    return TutorAnswer(ans.diagnosis, hints[:4], ans.check_question)
+
+
 def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
     """Страховка: выкидываем подсказки, где модель всё-таки назвала ответ."""
     if is_same_answer(row["student_answer"], row["correct_answer"]):
@@ -232,5 +257,5 @@ class Tutor:
         raw = self.backend.generate(row, self.fewshot)
         parsed = parse_answer(raw)
         if parsed is not None:
-            parsed = remove_leaks(clean_text(parsed), row)
+            parsed = remove_leaks(polish(clean_text(parsed)), row)
         return parsed, raw
