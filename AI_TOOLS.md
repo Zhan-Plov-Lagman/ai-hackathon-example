@@ -6,7 +6,7 @@
 
 | Инструмент | Модель | Кто | Для чего |
 | --- | --- | --- | --- |
-| Claude Code (desktop) | Claude Opus 5.5 (Anthropic) | Zhan-Plov-Lagman | разбор ТЗ, код обучения и сервиса, отладка, README |
+| Claude Code (desktop) | Claude Opus 5.5 (Anthropic) | Кабылбеков Ислам | разбор ТЗ, код обучения и сервиса, отладка, README |
 
 ## Что сделано с помощью ИИ
 
