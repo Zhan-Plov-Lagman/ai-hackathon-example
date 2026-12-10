@@ -18,11 +18,15 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.error_calc import analyze
 from app.leak import is_same_answer, leaks_answer
 
 ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8")
 DEFAULT_MODEL_ID = "Qwen/Qwen3.5-0.8B"
+# строка «Анализ:» от калькулятора ошибок (app/error_calc.py); модель дообучена с ней.
+# Для старой модели без калькулятора: ERROR_CALC=0
+ERROR_CALC = os.getenv("ERROR_CALC", "1") == "1"
 
 
 @dataclass
@@ -63,11 +67,16 @@ def load_fewshot(path: Path | None = None, k: int = 2) -> list[dict]:
 
 
 def user_message(row: dict) -> str:
-    return (
+    msg = (
         f"Язык: {row['language']}\nПредмет: {row['subject']}\n"
         f"Задача: {row['task']}\nВерный ответ: {row['correct_answer']}\n"
         f"Ответ ученика: {row['student_answer']}"
     )
+    if ERROR_CALC:
+        note = analyze(row["task"], row["correct_answer"], row["student_answer"])
+        if note:
+            msg += f"\nАнализ: {note}"
+    return msg
 
 
 def reference_json(row: dict) -> str:
