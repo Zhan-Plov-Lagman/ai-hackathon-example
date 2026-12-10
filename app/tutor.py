@@ -115,6 +115,16 @@ def parse_answer(raw: str) -> TutorAnswer | None:
                        str(data.get("check_question", "")).strip())
 
 
+_CJK = re.compile(r"[　-〿一-鿿＀-￯]+")
+
+
+def clean_text(ans: TutorAnswer) -> TutorAnswer:
+    """Изредка маленькая модель вставляет китайские иероглифы — убираем их."""
+    fix = lambda t: re.sub(r"\s{2,}", " ", _CJK.sub("", t)).strip()
+    hints = [h for h in (fix(x) for x in ans.hint_steps) if h]
+    return TutorAnswer(fix(ans.diagnosis), hints, fix(ans.check_question))
+
+
 def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
     """Страховка: выкидываем подсказки, где модель всё-таки назвала ответ."""
     if is_same_answer(row["student_answer"], row["correct_answer"]):
@@ -222,5 +232,5 @@ class Tutor:
         raw = self.backend.generate(row, self.fewshot)
         parsed = parse_answer(raw)
         if parsed is not None:
-            parsed = remove_leaks(parsed, row)
+            parsed = remove_leaks(clean_text(parsed), row)
         return parsed, raw
